@@ -1,9 +1,17 @@
 "use client"
 
-import { CardType } from "@/types/types"
+import { CardType, PerguntaType } from "@/types/types"
 import React from "react"
 
-export default function Card(props: {carta?: CardType, draggable: boolean, tag?: string, tags?: string[]}) {
+export default function Card(props: {
+    carta?: CardType,
+    draggable: boolean,
+    tag?: string,
+    tags?: string[],
+    placeholderText?: string
+    opcaoResposta?: boolean
+    setPergunta?: React.Dispatch<React.SetStateAction<PerguntaType | null>>
+}) {
 
     const [tag, setTag] = React.useState(props.tag ? props.tag : '#000')
     const [showTag, setShowTag] = React.useState(false)
@@ -29,12 +37,15 @@ export default function Card(props: {carta?: CardType, draggable: boolean, tag?:
                         })
                     )
 
-                    e.dataTransfer.effectAllowed = "move"
+                    e.dataTransfer.effectAllowed = "copyMove"
                 }}
                 className={`flex flex-col justify-center items-center
                     bg-white text-black rounded-lg shadow
-                    h-32 aspect-3/4${ props.draggable ? ' cursor-grab active:cursor-grabbing' : ''}`}
-                style={{ border: `solid ${showTag ? `3px ${tag}` : '1px black'}`}} 
+                    h-32 aspect-3/4${ props.draggable ? ' cursor-grab active:cursor-grabbing' : props.opcaoResposta ? ' cursor-pointer' : ' cursor-default'}`}
+                style={{
+                    border: `solid ${showTag ? `3px ${tag}` : '1px black'}`,
+                    boxShadow: `${ props.opcaoResposta ? '0 0 2px 4px yellow': ''}`
+                }} 
                 onContextMenu={(e) => {
                     e.preventDefault()
                     if (props.tags && props.tag && props.tags.length > 0) {
@@ -46,6 +57,12 @@ export default function Card(props: {carta?: CardType, draggable: boolean, tag?:
                         } else {
                             setShowTag(prev => !prev)
                         }
+                    }
+                }}
+                onClick={() => {
+                    if (props.opcaoResposta && props.setPergunta) {
+                        //fetch(api/responder)
+                        props.setPergunta(null)
                     }
                 }}>
                 <p className="font-bold text-center">
@@ -61,8 +78,8 @@ export default function Card(props: {carta?: CardType, draggable: boolean, tag?:
                 bg-white/20 text-white rounded-lg border-2 border-dashed
                 border-white/50 h-32 aspect-3/4 shrink-0">
 
-                <p className="text-center text-sm">
-                    Arraste uma carta para cá
+                <p className={`text-center ${props.placeholderText ? 'text-xl' : 'text-sm'}`}>
+                    { props.placeholderText ? props.placeholderText : 'Arraste uma carta para cá'}
                 </p>
 
             </div>

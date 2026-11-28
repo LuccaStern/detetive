@@ -4,7 +4,7 @@
 import PopUpMao from '@/components/PopUpMao'
 import Card from '@/components/Card'
 import Hand from '@/components/Hand'
-import { CardType } from '@/types/types'
+import { CardType, PalpiteType, PerguntaType } from '@/types/types'
 import CardsJSON from '@/data/cards.json'
 import React from 'react'
 import ordernarCartas from '@/utils/ordernarCartas'
@@ -24,9 +24,6 @@ export default function Home() {
         'jogador4'
     ]
 
-    const [cartas, setCartas] = React.useState<CardType[]>([])
-    const [excedentes, setExcedentes] = React.useState<CardType[]>([])
-
     const [iniciada, setIniciada] = React.useState(false)
     const [carregando, setCarregando] = React.useState(false)
     const [erro, setErro] = React.useState<string | null>(null)
@@ -37,6 +34,34 @@ export default function Home() {
     const [tags, setTags] = React.useState([] as string[])
 
     const [reveladas, setReveladas] = React.useState([] as CardType[])
+
+    const [palpite, setPalpite] = React.useState([
+        {type: "Local", card: undefined as CardType | undefined}, // index 1 é sempre local
+        {type: "Arma", card: undefined as CardType | undefined}, // index 2 é sempre arma
+        {type: "Pessoa", card: undefined as CardType | undefined} // index 3 é sempre pessoa
+    ] as PalpiteType)
+    const [palpiteCompleto, setPalpiteCompleto] = React.useState(false)
+    const [palpiteFeito, setPalpiteFeito] = React.useState(false)
+    const [respostaDoPalpite, setRespostaDoPalpite] = React.useState(null as boolean | null)
+    const [jogadoresConsultados, setJogadoresConsultados] = React.useState([] as string[])
+
+    const [pergunta, setPergunta] = React.useState(null as PerguntaType | null)
+    /* PERGUNTA PLACEHOLDER
+        {
+            jogadorOrigem: 'a',
+            jogadorAlvo: 'b',
+            palpite: [
+                {type: "Local", card: {name: "Floricultura", type: "local", place: "pergunta"} as CardType | undefined}, // index 1 é sempre local
+                {type: "Arma", card: {name: "Faca", type: "arma", place: "pergunta"} as CardType | undefined}, // index 2 é sempre arma
+                {type: "Pessoa", card: {name: "Sargento", type: "pessoa", place: "pergunta"} as CardType | undefined} // index 3 é sempre pessoa
+            ]
+        }
+    */
+    const [opcoesResposta, setOpcoesResposta] = React.useState([] as number[])
+
+
+
+    const [minhaVez, setMinhaVez] = React.useState(true)
 
     const [popUpMao, setPopUpMao] = React.useState({show: false, add: true, monteAtual: ''} as {show: boolean, add: boolean | null, monteAtual: string})
 
@@ -64,9 +89,7 @@ export default function Home() {
             if (!response.ok) {
                 throw new Error(data.error || 'Erro ao iniciar partida.')
             }
-
-            setCartas(data.cartas)
-            setExcedentes(data.excedentes)
+            
             setReveladas(ordernarCartas((data.cartas as CardType[]).concat(data.excedentes as CardType[])))
             setIniciada(true)
 
@@ -80,6 +103,84 @@ export default function Home() {
             setCarregando(false)
         }
     }
+    
+    function receberCartaPalpite(
+        e: React.DragEvent<HTMLDivElement>,
+        index: number
+    ) {
+        e.preventDefault()
+
+        let nomeCarta: string | null = null
+
+        // Tenta recuperar os dados em JSON
+        const json = e.dataTransfer.getData("application/json")
+
+        if (json) {
+            try {
+                const data = JSON.parse(json)
+
+                if (data.type !== "card") return
+
+                nomeCarta = data.name
+            } catch {
+                return
+            }
+        } else {
+            // Compatibilidade com a implementação anterior
+            nomeCarta = e.dataTransfer.getData("text/plain")
+        }
+
+        if (!nomeCarta) return
+
+        // Procura a carta no baralho pessoal
+        const carta = baralhoPessoal.find(
+            c => c.name === nomeCarta
+        )
+
+        if (!carta) return
+
+        // Verifica o tipo permitido
+        const tiposPermitidos: Record<string, string> = {
+            Local: "local",
+            Arma: "arma",
+            Pessoa: "pessoa"
+        }
+
+        const tipoEsperado = tiposPermitidos[palpite[index].type]
+
+        if (carta.type !== tipoEsperado) return
+
+        // Adiciona uma cópia ao palpite
+        setPalpite(prev =>
+            prev.map((item, i) =>
+                i === index
+                    ? { ...item, card: { ...carta } }
+                    : item
+            )
+        )
+    }
+
+    React.useEffect(() => {
+        let palpiteCompleto = true
+        palpite.map((p) => {if (!p.card) palpiteCompleto = false})
+        setPalpiteCompleto(palpiteCompleto)
+    }, [palpite])
+
+    React.useEffect(() => {
+        const newOpcoesResposta = [] as number[]
+        if (pergunta) {
+            pergunta.palpite.map((p) => {
+                reveladas.map((r, index) => {
+                    if (p.card?.name === r.name) {
+                        newOpcoesResposta.push(index)
+                    }
+                })
+            })
+            setOpcoesResposta(newOpcoesResposta)
+        } else {
+            setOpcoesResposta([])
+        }
+    }, [pergunta, reveladas])
 
     return (
         <div className="flex flex-col w-screen h-screen">
@@ -93,7 +194,7 @@ export default function Home() {
             }
             
             {/* TABLE */}
-            <div className="flex flex-col items-center justify-start w-full h-full gap-4" 
+            <div className="flex flex-col items-center justify-start w-full h-full" 
                 style={{filter: popUpMao.show ? 'blur(5px)' : 'none'}} >
                 
                 <div className='flex flex-row w-full justify-between items-start h-36'>
@@ -101,7 +202,8 @@ export default function Home() {
                     { reveladas.length > 0 &&
                         <div className='flex flex-row justify-evenly w-full md:max-w-fit p-2 gap-2 bg-[#005500] rounded-bl-2xl rounded-br-2xl md:rounded-br-none'>
                             { reveladas.map((carta, index) => (
-                                <Card key={index} carta={carta} draggable={false}/>
+                                <Card key={index} carta={carta} draggable={false} 
+                                    opcaoResposta={opcoesResposta.includes(index)} setPergunta={setPergunta}/>
                             ))}
                         </div>
                     }
@@ -116,34 +218,146 @@ export default function Home() {
                         {carregando ? 'Iniciando partida...' : 'Iniciar Partida'}
                     </button>
                 ) : (
-                    <div className="flex flex-col items-center gap-4">
-
+                    <div className="flex flex-col items-center justify-evenly w-full h-full text-white">
+                        
                         <h2 className="text-2xl font-bold">
-                            Partida iniciada!
+                            { 
+                                minhaVez ? 
+                                    palpiteCompleto ? 
+                                        palpiteFeito ?
+                                            respostaDoPalpite != null ? `Jogador X ${respostaDoPalpite ? "TEM" :
+                                                `NÃO TEM${ jogadoresConsultados.length < playerIds.length - 1 ? ". Perguntar para:" : ''}`}`
+                                            : 'Aguardando jogador X'
+                                        : 'Perguntar para:' 
+                                    : 'Faça um palpite:' 
+                                : `Jogador X está <ação>`
+                            }
                         </h2>
-
-                        <div className="flex flex-col items-center gap-2">
-                            <h3 className="font-bold">
-                                Cartas excedentes
-                            </h3>
-
-                            <div className="flex flex-row gap-2">
-                                {excedentes.map((carta, index) => (
-                                    <div
-                                        key={index}
-                                        className="bg-white text-black p-4 rounded-lg shadow"
-                                    >
-                                        <p>{carta.name}</p>
-                                        <p className="text-sm text-gray-500">
-                                            {carta.type}
-                                        </p>
-                                    </div>
-                                ))}
-
-                                {excedentes.length === 0 && (
-                                    <p>Nenhuma carta excedente.</p>
+                        
+                        <div className='flex flex-row items-center justify-center w-fit gap-3'>
+                            { minhaVez ? (
+                                <>
+                                { palpiteCompleto ? (
+                                    <>
+                                    { !palpiteFeito ? (
+                                        <>
+                                        { playerIds.filter(p => p != playerId).map((jogador, index) => { 
+                                            if (!jogadoresConsultados.includes(jogador)) return (
+                                                <button key={index} className='w-31 aspect-square p-4 
+                                                    bg-[#006600] text-xl text-wrap
+                                                    cursor-pointer rounded-3xl
+                                                    flex flex-row justify-center items-center'
+                                                    onClick={() => {
+                                                        //fetch(`api/perguntar/${jogador}`)
+                                                        if (index === 1) {
+                                                            setPalpiteFeito(true)
+                                                            setRespostaDoPalpite(false)
+                                                            setJogadoresConsultados(prev => [...prev, jogador])
+                                                        }
+                                                    }}>
+                                                    {jogador}
+                                                </button>
+                                            )
+                                        })}
+                                        </>
+                                    ) : (
+                                        <>
+                                        { respostaDoPalpite != null && (
+                                            <>
+                                            { respostaDoPalpite ? (
+                                                <div className='flex flex-col w-full h-full items-center justify-center gap-2 z-30'>
+                                                    <Card carta={{name: "Floricultura", type: "local", place: "resposta"}} draggable={false}/>
+                                                    <button className='w-fit pl-9 pr-9 pt-1 pb-1 bg-[#006600] rounded-2xl cursor-pointer'
+                                                        onClick={() => {
+                                                            //fetch(api/passarVez)
+                                                            setMinhaVez(false)
+                                                        }}>
+                                                        OK
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <>
+                                                { jogadoresConsultados.length >= playerIds.length - 1 ? (
+                                                    <>
+                                                    <button className='w-31 aspect-square p-4 
+                                                        bg-[#006600] text-xl text-wrap
+                                                        cursor-pointer rounded-3xl
+                                                        flex flex-row justify-center items-center'
+                                                        onClick={() => {
+                                                            //fetch(`api/acusar`)
+                                                        }}>
+                                                        Acusar
+                                                    </button>
+                                                    <button className='w-31 aspect-square p-4 
+                                                        bg-[#cc2222] text-xl text-wrap
+                                                        cursor-pointer rounded-3xl
+                                                        flex flex-row justify-center items-center'
+                                                        onClick={() => {
+                                                            //fetch(`api/passarVez`)
+                                                            setMinhaVez(false)
+                                                        }}>
+                                                        Cancelar
+                                                    </button>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                    { playerIds.filter(p => p != playerId).map((jogador, index) => { 
+                                                        if (!jogadoresConsultados.includes(jogador)) return (
+                                                            <button key={index} className='w-31 aspect-square p-4 
+                                                                bg-[#006600] text-xl text-wrap
+                                                                cursor-pointer rounded-3xl
+                                                                flex flex-row justify-center items-center'
+                                                                onClick={() => {
+                                                                    //fetch(`api/perguntar/${jogador}`)
+                                                                    if (index === 0) {
+                                                                        setRespostaDoPalpite(false)
+                                                                        setJogadoresConsultados(prev => [...prev, jogador])
+                                                                    }
+                                                                }}>
+                                                                {jogador}
+                                                            </button>
+                                                        )
+                                                    })}
+                                                    </>
+                                                )}
+                                                </>
+                                            )}
+                                            </>
+                                        )}
+                                        </>
+                                    )}
+                                    
+                                    </>
+                                ) : (
+                                    <>
+                                    { palpite.map(({type, card}, index) => (
+                                        <div
+                                            key={index}
+                                            onDragOver={(e) => {
+                                                e.preventDefault()
+                                                e.dataTransfer.dropEffect = "copy"
+                                            }}
+                                            onDrop={(e) => {
+                                                receberCartaPalpite(e, index)
+                                            }}
+                                        >
+                                            <Card key={index} draggable={false} carta={card} placeholderText={type}/>
+                                        </div>
+                                    ))}
+                                    </>
                                 )}
-                            </div>
+                                </>
+                            ) :(
+                                <>
+                                { pergunta && (
+                                    <>
+                                    { pergunta.palpite.map(({type, card}, index) => (
+                                        <Card key={index} draggable={false} carta={card} placeholderText={type}/>
+                                    ))}
+                                    </>
+                                )}
+                                </>
+                            )}
                         </div>
 
                     </div>

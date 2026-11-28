@@ -9,3 +9,14 @@ export type CrimeType = {
     arma: CardType;
     pessoa: CardType;
 }
+
+export type PalpiteType = {type: string, card: CardType | undefined }[]
+// index 1 é sempre local
+// index 2 é sempre arma
+// index 3 é sempre pessoa
+
+export type PerguntaType = {
+    jogadorOrigem: string,
+    jogadorAlvo: string,
+    palpite: PalpiteType
+}
