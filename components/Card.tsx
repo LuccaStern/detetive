@@ -1,6 +1,6 @@
 "use client"
 
-import { CardType, PerguntaType } from "@/types/types"
+import { CardType } from "@/types/types"
 import React from "react"
 
 export default function Card(props: {
@@ -10,7 +10,8 @@ export default function Card(props: {
     tags?: string[],
     placeholderText?: string
     opcaoResposta?: boolean
-    setPergunta?: React.Dispatch<React.SetStateAction<PerguntaType | null>>
+    /** Chamado ao clicar numa carta destacada (opção de resposta): quem responde ao servidor é a página. */
+    aoEscolher?: () => void
 }) {
 
     const [tag, setTag] = React.useState(props.tag ? props.tag : '#000')
@@ -60,9 +61,8 @@ export default function Card(props: {
                     }
                 }}
                 onClick={() => {
-                    if (props.opcaoResposta && props.setPergunta) {
-                        //fetch(api/responder)
-                        props.setPergunta(null)
+                    if (props.opcaoResposta && props.aoEscolher) {
+                        props.aoEscolher()
                     }
                 }}>
                 <p className="font-bold text-center">

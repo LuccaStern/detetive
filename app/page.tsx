@@ -4,106 +4,51 @@
 import PopUpMao from '@/components/PopUpMao'
 import Card from '@/components/Card'
 import Hand from '@/components/Hand'
-import { CardType, PalpiteType, PerguntaType } from '@/types/types'
+import Lobby from '@/components/Lobby'
+import { useSala } from '@/hooks/useSala'
+import { CardType, PalpiteType } from '@/types/types'
 import CardsJSON from '@/data/cards.json'
 import React from 'react'
-import ordernarCartas from '@/utils/ordernarCartas'
+
+// Os três espaços do palpite, sempre nesta ordem: local, arma, pessoa (a mesma ordem do servidor).
+const palpiteVazio = (): PalpiteType => [
+    {type: "Local", card: undefined as CardType | undefined},
+    {type: "Arma", card: undefined as CardType | undefined},
+    {type: "Pessoa", card: undefined as CardType | undefined}
+]
 
 export default function Home() {
 
+    // Tudo o que vem do servidor (sala, vez, cartas, pergunta...) está neste hook.
+    const sala = useSala()
+    const jogo = sala.jogo // null enquanto não há partida em andamento
+
     const [baralhoPessoal, setBaralhoPessoal] = React.useState<CardType[]>(CardsJSON.cards)
 
-    // Dados temporários para testar o multiplayer
-    const roomId = 'sala123'
-    const playerId = 'jogador1'
-
-    const playerIds = [
-        'jogador1',
-        'jogador2',
-        'jogador3',
-        'jogador4'
-    ]
-
-    const [iniciada, setIniciada] = React.useState(false)
-    const [carregando, setCarregando] = React.useState(false)
-    const [erro, setErro] = React.useState<string | null>(null)
-
-    const [montes, setMontes] = React.useState([{name: "Mão", colapsed: false}] as {name: string, colapsed: boolean}[])  
+    const [montes, setMontes] = React.useState([{name: "Mão", colapsed: false}] as {name: string, colapsed: boolean}[])
     const [montePrincipal, setMontePrincipal] = React.useState('Mão')
 
     const [tags, setTags] = React.useState([] as string[])
 
-    const [reveladas, setReveladas] = React.useState([] as CardType[])
-
-    const [palpite, setPalpite] = React.useState([
-        {type: "Local", card: undefined as CardType | undefined}, // index 1 é sempre local
-        {type: "Arma", card: undefined as CardType | undefined}, // index 2 é sempre arma
-        {type: "Pessoa", card: undefined as CardType | undefined} // index 3 é sempre pessoa
-    ] as PalpiteType)
+    // O palpite é montado na tela (arrastando cartas); só é enviado quando o jogador escolhe a quem perguntar.
+    const [palpite, setPalpite] = React.useState<PalpiteType>(palpiteVazio)
     const [palpiteCompleto, setPalpiteCompleto] = React.useState(false)
-    const [palpiteFeito, setPalpiteFeito] = React.useState(false)
-    const [respostaDoPalpite, setRespostaDoPalpite] = React.useState(null as boolean | null)
-    const [jogadoresConsultados, setJogadoresConsultados] = React.useState([] as string[])
-
-    const [pergunta, setPergunta] = React.useState(null as PerguntaType | null)
-    /* PERGUNTA PLACEHOLDER
-        {
-            jogadorOrigem: 'a',
-            jogadorAlvo: 'b',
-            palpite: [
-                {type: "Local", card: {name: "Floricultura", type: "local", place: "pergunta"} as CardType | undefined}, // index 1 é sempre local
-                {type: "Arma", card: {name: "Faca", type: "arma", place: "pergunta"} as CardType | undefined}, // index 2 é sempre arma
-                {type: "Pessoa", card: {name: "Sargento", type: "pessoa", place: "pergunta"} as CardType | undefined} // index 3 é sempre pessoa
-            ]
-        }
-    */
-    const [opcoesResposta, setOpcoesResposta] = React.useState([] as number[])
-
-
-
-    const [minhaVez, setMinhaVez] = React.useState(true)
 
     const [popUpMao, setPopUpMao] = React.useState({show: false, add: true, monteAtual: ''} as {show: boolean, add: boolean | null, monteAtual: string})
 
-    async function iniciarPartida() {
-        if (carregando || iniciada) return
+    // Nova vez (ou novo turno do mesmo jogador): começa com o palpite em branco.
+    const vezAtual = sala.visao?.partida?.vez
+    const etapa = jogo?.etapa
+    React.useEffect(() => {
+        if (etapa === 'palpite') setPalpite(palpiteVazio())
+    }, [vezAtual, etapa])
 
-        setCarregando(true)
-        setErro(null)
+    // Quais cartas reveladas (mão + excedentes) o servidor aceita como resposta: ficam destacadas em amarelo.
+    const opcoesResposta = React.useMemo(
+        () => jogo ? jogo.reveladas.flatMap((r, index) => jogo.opcoesResposta.includes(r.name) ? [index] : []) : [],
+        [jogo]
+    )
 
-        try {
-            const response = await fetch('/api/partida', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    roomId,
-                    playerId,
-                    playerIds
-                })
-            })
-
-            const data = await response.json()
-
-            if (!response.ok) {
-                throw new Error(data.error || 'Erro ao iniciar partida.')
-            }
-            
-            setReveladas(ordernarCartas((data.cartas as CardType[]).concat(data.excedentes as CardType[])))
-            setIniciada(true)
-
-        } catch (error) {
-            setErro(
-                error instanceof Error
-                    ? error.message
-                    : 'Erro inesperado.'
-            )
-        } finally {
-            setCarregando(false)
-        }
-    }
-    
     function receberCartaPalpite(
         e: React.DragEvent<HTMLDivElement>,
         index: number
@@ -166,167 +111,144 @@ export default function Home() {
         setPalpiteCompleto(palpiteCompleto)
     }, [palpite])
 
-    React.useEffect(() => {
-        const newOpcoesResposta = [] as number[]
-        if (pergunta) {
-            pergunta.palpite.map((p) => {
-                reveladas.map((r, index) => {
-                    if (p.card?.name === r.name) {
-                        newOpcoesResposta.push(index)
-                    }
-                })
-            })
-            setOpcoesResposta(newOpcoesResposta)
-        } else {
-            setOpcoesResposta([])
-        }
-    }, [pergunta, reveladas])
+    // Pergunta ao jogador escolhido. O palpite só é enviado na primeira pergunta do turno;
+    // nas seguintes (ou depois de um F5) o servidor já o conhece e usa o que guardou.
+    function perguntarPara(idDoJogador: string) {
+        const [local, arma, pessoa] = palpite
+        sala.perguntar(idDoJogador, local.card && arma.card && pessoa.card
+            ? { local: local.card.name, arma: arma.card.name, pessoa: pessoa.card.name }
+            : undefined)
+    }
+
+    if (!sala.pronto) return null
+
+    // Sem partida em andamento: tela de salas (criar, entrar, esperar os jogadores e iniciar).
+    if (!jogo) return <Lobby sala={sala} />
+
+    const outrosJogadores = jogo.jogadores.filter(j => !j.euMesmo)
+    // Depois que a pergunta foi feita, o palpite está no servidor: não depende do que está na tela
+    // (que se perde se a página for recarregada).
+    const palpitePronto = palpiteCompleto || jogo.palpiteFeito
 
     return (
         <div className="flex flex-col w-screen h-screen">
-            
+
             { popUpMao.show &&
                 <PopUpMao montes={montes} setMontes={setMontes}
                     baralhoPessoal={baralhoPessoal} setBaralhoPessoal={setBaralhoPessoal}
                     add={popUpMao.add} monteAtual={popUpMao.monteAtual} setPopUpMao={setPopUpMao}
-                    montePrincipal={montePrincipal} setMontePrincipal={setMontePrincipal} 
+                    montePrincipal={montePrincipal} setMontePrincipal={setMontePrincipal}
                     tags={tags} setTags={setTags} />
             }
-            
+
             {/* TABLE */}
-            <div className="flex flex-col items-center justify-start w-full h-full" 
+            <div className="flex flex-col items-center justify-start w-full h-full"
                 style={{filter: popUpMao.show ? 'blur(5px)' : 'none'}} >
-                
+
                 <div className='flex flex-row w-full justify-between items-start h-36'>
                     <img src="/logo.png" className='max-w-92 w-0 md:w-full min-w-0' alt="Logo do Detetive" />
-                    { reveladas.length > 0 &&
+                    { jogo.reveladas.length > 0 &&
                         <div className='flex flex-row justify-evenly w-full md:max-w-fit p-2 gap-2 bg-[#005500] rounded-bl-2xl rounded-br-2xl md:rounded-br-none'>
-                            { reveladas.map((carta, index) => (
-                                <Card key={index} carta={carta} draggable={false} 
-                                    opcaoResposta={opcoesResposta.includes(index)} setPergunta={setPergunta}/>
+                            { jogo.reveladas.map((carta, index) => (
+                                <Card key={index} carta={carta} draggable={false}
+                                    opcaoResposta={opcoesResposta.includes(index)}
+                                    aoEscolher={() => sala.responder(carta.name)}/>
                             ))}
                         </div>
                     }
                 </div>
-                
-                {!iniciada ? (
-                    <button
-                        onClick={iniciarPartida}
-                        disabled={carregando}
-                        className="bg-green-700 hover:bg-green-800 disabled:bg-gray-500 text-white font-bold px-8 py-4 rounded-xl cursor-pointer disabled:cursor-wait"
-                    >
-                        {carregando ? 'Iniciando partida...' : 'Iniciar Partida'}
-                    </button>
-                ) : (
-                    <div className="flex flex-col items-center justify-evenly w-full h-full text-white">
-                        
+
+                <div className="flex flex-col items-center justify-evenly w-full h-full text-white">
+
+                    {/* Quem está na partida, de quem é a vez e quem já foi eliminado */}
+                    <div className='flex flex-row flex-wrap items-center justify-center gap-2 text-sm'>
+                        { jogo.jogadores.map(j => (
+                            <span key={j.id} className='px-3 py-1 rounded-full'
+                                style={{ backgroundColor: j.naVez ? '#00aa00' : '#005500', opacity: j.saiu ? 0.5 : 1 }}>
+                                {j.apelido}{j.euMesmo ? ' (você)' : ''}{j.eliminado ? ' · eliminado' : ''}{j.saiu ? ' · saiu' : ''}
+                            </span>
+                        ))}
+                        <button className='underline cursor-pointer' onClick={() => sala.sair()}>
+                            {jogo.fim ? 'Voltar ao início' : 'Sair da partida'}
+                        </button>
+                    </div>
+
+                    { jogo.fim ? (
+                        <div className='flex flex-col items-center gap-3'>
+                            <h2 className="text-3xl font-bold">
+                                {jogo.fim.vencedor ? `${jogo.fim.vencedor.apelido} desvendou o crime!` : 'Ninguém desvendou o crime.'}
+                            </h2>
+                            <p>O crime foi:</p>
+                            <div className='flex flex-row items-center justify-center gap-3'>
+                                { jogo.fim.crime.map(carta => (
+                                    <Card key={carta.name} carta={carta} draggable={false}/>
+                                ))}
+                            </div>
+                        </div>
+                    ) : (
+                    <>
+                        {/* O texto de cima: instruções na minha vez; o status enviado pelo servidor nas demais */}
                         <h2 className="text-2xl font-bold">
-                            { 
-                                minhaVez ? 
-                                    palpiteCompleto ? 
-                                        palpiteFeito ?
-                                            respostaDoPalpite != null ? `Jogador X ${respostaDoPalpite ? "TEM" :
-                                                `NÃO TEM${ jogadoresConsultados.length < playerIds.length - 1 ? ". Perguntar para:" : ''}`}`
-                                            : 'Aguardando jogador X'
-                                        : 'Perguntar para:' 
-                                    : 'Faça um palpite:' 
-                                : `Jogador X está <ação>`
+                            {
+                                jogo.minhaVez ?
+                                    !jogo.palpiteFeito ?
+                                        palpitePronto ? 'Perguntar para:' : 'Faça um palpite:'
+                                    : jogo.etapa === 'respondendo' ? `Aguardando ${jogo.alvo?.apelido ?? 'o jogador'}`
+                                    : jogo.etapa === 'confirmando' ? `${jogo.cartaRecebida?.de?.apelido ?? 'Um jogador'} TEM uma das cartas`
+                                    : jogo.podeDecidir ? 'NÃO TEM. Ninguém mais para perguntar:'
+                                    : 'NÃO TEM. Perguntar para:'
+                                : sala.status
                             }
                         </h2>
-                        
+
                         <div className='flex flex-row items-center justify-center w-fit gap-3'>
-                            { minhaVez ? (
+                            { jogo.minhaVez ? (
                                 <>
-                                { palpiteCompleto ? (
+                                { palpitePronto ? (
                                     <>
-                                    { !palpiteFeito ? (
+                                    { jogo.etapa === 'palpite' || (jogo.etapa === 'perguntando' && !jogo.podeDecidir) ? (
                                         <>
-                                        { playerIds.filter(p => p != playerId).map((jogador, index) => { 
-                                            if (!jogadoresConsultados.includes(jogador)) return (
-                                                <button key={index} className='w-31 aspect-square p-4 
-                                                    bg-[#006600] text-xl text-wrap
-                                                    cursor-pointer rounded-3xl
-                                                    flex flex-row justify-center items-center'
-                                                    onClick={() => {
-                                                        //fetch(`api/perguntar/${jogador}`)
-                                                        if (index === 1) {
-                                                            setPalpiteFeito(true)
-                                                            setRespostaDoPalpite(false)
-                                                            setJogadoresConsultados(prev => [...prev, jogador])
-                                                        }
-                                                    }}>
-                                                    {jogador}
-                                                </button>
-                                            )
-                                        })}
+                                        { outrosJogadores.filter(j => !j.consultado).map(j => (
+                                            <button key={j.id} className='w-31 aspect-square p-4
+                                                bg-[#006600] text-xl text-wrap
+                                                cursor-pointer rounded-3xl
+                                                flex flex-row justify-center items-center
+                                                disabled:bg-gray-500'
+                                                disabled={sala.ocupado}
+                                                onClick={() => perguntarPara(j.id)}>
+                                                {j.apelido}{j.saiu ? ' (saiu)' : ''}
+                                            </button>
+                                        ))}
                                         </>
-                                    ) : (
+                                    ) : jogo.etapa === 'confirmando' && jogo.cartaRecebida ? (
+                                        <div className='flex flex-col w-full h-full items-center justify-center gap-2 z-30'>
+                                            <Card carta={jogo.cartaRecebida.carta} draggable={false}/>
+                                            <button className='w-fit pl-9 pr-9 pt-1 pb-1 bg-[#006600] rounded-2xl cursor-pointer'
+                                                disabled={sala.ocupado}
+                                                onClick={() => sala.confirmar()}>
+                                                OK
+                                            </button>
+                                        </div>
+                                    ) : jogo.podeDecidir ? (
                                         <>
-                                        { respostaDoPalpite != null && (
-                                            <>
-                                            { respostaDoPalpite ? (
-                                                <div className='flex flex-col w-full h-full items-center justify-center gap-2 z-30'>
-                                                    <Card carta={{name: "Floricultura", type: "local", place: "resposta"}} draggable={false}/>
-                                                    <button className='w-fit pl-9 pr-9 pt-1 pb-1 bg-[#006600] rounded-2xl cursor-pointer'
-                                                        onClick={() => {
-                                                            //fetch(api/passarVez)
-                                                            setMinhaVez(false)
-                                                        }}>
-                                                        OK
-                                                    </button>
-                                                </div>
-                                            ) : (
-                                                <>
-                                                { jogadoresConsultados.length >= playerIds.length - 1 ? (
-                                                    <>
-                                                    <button className='w-31 aspect-square p-4 
-                                                        bg-[#006600] text-xl text-wrap
-                                                        cursor-pointer rounded-3xl
-                                                        flex flex-row justify-center items-center'
-                                                        onClick={() => {
-                                                            //fetch(`api/acusar`)
-                                                        }}>
-                                                        Acusar
-                                                    </button>
-                                                    <button className='w-31 aspect-square p-4 
-                                                        bg-[#cc2222] text-xl text-wrap
-                                                        cursor-pointer rounded-3xl
-                                                        flex flex-row justify-center items-center'
-                                                        onClick={() => {
-                                                            //fetch(`api/passarVez`)
-                                                            setMinhaVez(false)
-                                                        }}>
-                                                        Cancelar
-                                                    </button>
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                    { playerIds.filter(p => p != playerId).map((jogador, index) => { 
-                                                        if (!jogadoresConsultados.includes(jogador)) return (
-                                                            <button key={index} className='w-31 aspect-square p-4 
-                                                                bg-[#006600] text-xl text-wrap
-                                                                cursor-pointer rounded-3xl
-                                                                flex flex-row justify-center items-center'
-                                                                onClick={() => {
-                                                                    //fetch(`api/perguntar/${jogador}`)
-                                                                    if (index === 0) {
-                                                                        setRespostaDoPalpite(false)
-                                                                        setJogadoresConsultados(prev => [...prev, jogador])
-                                                                    }
-                                                                }}>
-                                                                {jogador}
-                                                            </button>
-                                                        )
-                                                    })}
-                                                    </>
-                                                )}
-                                                </>
-                                            )}
-                                            </>
-                                        )}
+                                        <button className='w-31 aspect-square p-4
+                                            bg-[#006600] text-xl text-wrap
+                                            cursor-pointer rounded-3xl
+                                            flex flex-row justify-center items-center'
+                                            disabled={sala.ocupado}
+                                            onClick={() => sala.acusar()}>
+                                            Acusar
+                                        </button>
+                                        <button className='w-31 aspect-square p-4
+                                            bg-[#cc2222] text-xl text-wrap
+                                            cursor-pointer rounded-3xl
+                                            flex flex-row justify-center items-center'
+                                            disabled={sala.ocupado}
+                                            onClick={() => sala.cancelar()}>
+                                            Cancelar
+                                        </button>
                                         </>
-                                    )}
-                                    
+                                    ) : null }
                                     </>
                                 ) : (
                                     <>
@@ -349,9 +271,9 @@ export default function Home() {
                                 </>
                             ) :(
                                 <>
-                                { pergunta && (
+                                { jogo.pergunta && (
                                     <>
-                                    { pergunta.palpite.map(({type, card}, index) => (
+                                    { jogo.pergunta.palpite.map(({type, card}, index) => (
                                         <Card key={index} draggable={false} carta={card} placeholderText={type}/>
                                     ))}
                                     </>
@@ -360,20 +282,31 @@ export default function Home() {
                             )}
                         </div>
 
-                    </div>
-                )}
+                        { jogo.euEliminado && !jogo.fim && (
+                            <p className='text-sm text-white/80'>Você foi eliminado, mas continua respondendo às perguntas dos outros.</p>
+                        )}
+                    </>
+                    )}
 
-                {erro && (
-                    <p className="text-red-500">
-                        {erro}
+                </div>
+
+                {sala.erro && (
+                    <p className="text-red-500" role="alert">
+                        {sala.erro}
                     </p>
                 )}
+                {!sala.conectado && (
+                    <p className="text-yellow-300 text-sm">Reconectando…</p>
+                )}
 
-                
+                {/* Últimos avisos enviados pelo servidor (eventos "status") */}
+                {/* <ul className='text-xs text-white/70 pb-1'>
+                    { sala.historico.slice(-3).map((texto, i) => <li key={i}>{texto}</li>) }
+                </ul> */}
 
             </div>
 
-            
+
             {/* HAND */}
             <Hand baralhoPessoal={baralhoPessoal} setBaralhoPessoal={setBaralhoPessoal}
                 montes={montes} setMontes={setMontes} popUpMao={popUpMao} setPopUpMao={setPopUpMao}
