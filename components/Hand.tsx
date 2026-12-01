@@ -2,7 +2,7 @@
 
 import React from "react"
 import { CardType } from "@/types/types"
-import Card from "./Card2"
+import Card from "./Card"
 import ordernarCartas from "@/utils/ordernarCartas"
 
 type MonteType = {
