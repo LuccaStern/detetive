@@ -123,7 +123,7 @@ export default function Home() {
     if (!sala.pronto) return null
 
     // Sem partida em andamento: tela de salas (criar, entrar, esperar os jogadores e iniciar).
-    if (!jogo) return <Lobby sala={sala} />
+    if (!jogo) return <Lobby sala={sala} setBaralhoPessoal={setBaralhoPessoal} />
 
     const outrosJogadores = jogo.jogadores.filter(j => !j.euMesmo)
     // Depois que a pergunta foi feita, o palpite está no servidor: não depende do que está na tela

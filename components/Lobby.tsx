@@ -3,13 +3,14 @@
 import React from 'react'
 import type { SalaHook } from '@/hooks/useSala'
 import type { ResumoSala } from '@/lib/salas/tipos'
+import { CardType } from '@/types/types'
 
 const MIN_PARA_INICIAR = 3 // mesmo valor de lib/salas/servico.ts
 
 const campo = 'border rounded w-full pl-2 pt-1 pb-1 pr-2 bg-white text-black'
 const botao = 'bg-[#006600] hover:bg-[#008800] disabled:bg-gray-500 rounded cursor-pointer disabled:cursor-wait text-xl p-2'
 
-export default function Lobby({ sala }: { sala: SalaHook }) {
+export default function Lobby({ sala, setBaralhoPessoal }: { sala: SalaHook, setBaralhoPessoal: React.Dispatch<React.SetStateAction<CardType[]>> }) {
 
     const [apelido, setApelido] = React.useState('')
     const [senha, setSenha] = React.useState('')
@@ -106,7 +107,16 @@ export default function Lobby({ sala }: { sala: SalaHook }) {
 
                     <div className="flex flex-row gap-3 w-full">
                         <button className={botao + ' w-full'} disabled={sala.ocupado || sala.visao!.jogadores.length < MIN_PARA_INICIAR}
-                            onClick={() => sala.iniciar()}>
+                            onClick={() => {
+                                setBaralhoPessoal(prev => {
+                                    const newBaralho = [...prev]
+                                    newBaralho.map((c) => {
+                                        c.place = 'Mão'
+                                    })
+                                    return newBaralho
+                                });
+                                sala.iniciar()
+                            }}>
                             { sala.visao!.jogadores.length < MIN_PARA_INICIAR ? `Aguardando jogadores (mínimo ${MIN_PARA_INICIAR})` : 'Iniciar partida' }
                         </button>
                         <button className="bg-[#cc2222] rounded cursor-pointer text-xl p-2 px-4" onClick={() => sala.sair()}>Sair</button>
