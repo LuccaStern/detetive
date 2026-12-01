@@ -65,13 +65,15 @@ export default function Card(props: {
                         props.aoEscolher()
                     }
                 }}>
-                <p className="font-bold text-center">
+                <img className="w-full h-full object-fit rounded-lg" src={`cards/${props.carta.type}/${props.carta.name}.jpg`} alt={props.carta.name} />
+                
+                {/* <p className="font-bold text-center">
                     {props.carta.name}
                 </p>
 
                 <p className="text-sm text-gray-500">
                     {props.carta.type}
-                </p>
+                </p> */}
             </div>
         ) : (
             <div className="flex flex-col justify-center items-center
