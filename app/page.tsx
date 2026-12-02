@@ -147,18 +147,27 @@ export default function Home() {
 
                 <div className='flex flex-row w-full justify-between items-start h-36'>
                     <img src="/logo.png" className='max-w-92 w-0 md:w-full min-w-0' alt="Logo do Detetive" />
-                    { jogo.reveladas.length > 0 &&
-                        <div className='flex flex-row justify-evenly w-full md:max-w-fit p-2 gap-2 bg-[#005500] rounded-bl-2xl rounded-br-2xl md:rounded-br-none'>
-                            { jogo.reveladas.map((carta, index) => (
-                                <Card key={index} carta={carta} draggable={false}
-                                    opcaoResposta={opcoesResposta.includes(index)}
-                                    aoEscolher={() => sala.responder(carta.name)}/>
-                            ))}
-                        </div>
-                    }
+                    <div className='flex flex-col items-end justify-center'>
+                        { jogo.reveladas.length > 0 &&
+                            <div className='flex flex-row justify-evenly w-full md:max-w-fit p-2 gap-2 bg-[#005500] rounded-bl-2xl rounded-br-2xl md:rounded-br-none'>
+                                { jogo.reveladas.map((carta, index) => (
+                                    <Card key={index} carta={carta} draggable={false}
+                                        opcaoResposta={opcoesResposta.includes(index)}
+                                        aoEscolher={() => sala.responder(carta.name)}/>
+                                ))}
+                            </div>
+                        }
+                        <button className='material-symbols-outlined
+                            w-fit aspect-square rounded-bl-full
+                            cursor-pointer bg-[#cc2222] text-white
+                            flex flex-row items-center justify-center
+                            pl-3 pb-3 pt-1 pr-1 z-50' onClick={() => sala.sair()}>
+                            logout
+                        </button>
+                    </div>
                 </div>
 
-                <div className="flex flex-col items-center justify-evenly w-full h-full text-white">
+                <div className="flex flex-col items-center justify-start pt-2 gap-2 pl-5 pr-5 w-full h-full text-white">
 
                     {/* Quem está na partida, de quem é a vez e quem já foi eliminado */}
                     <div className='flex flex-row flex-wrap items-center justify-center gap-2 text-sm'>
@@ -168,9 +177,6 @@ export default function Home() {
                                 {j.apelido}{j.euMesmo ? ' (você)' : ''}{j.eliminado ? ' · eliminado' : ''}{j.saiu ? ' · saiu' : ''}
                             </span>
                         ))}
-                        <button className='underline cursor-pointer' onClick={() => sala.sair()}>
-                            {jogo.fim ? 'Voltar ao início' : 'Sair da partida'}
-                        </button>
                     </div>
 
                     { jogo.fim ? (
@@ -221,9 +227,9 @@ export default function Home() {
                                         ))}
                                         </>
                                     ) : jogo.etapa === 'confirmando' && jogo.cartaRecebida ? (
-                                        <div className='flex flex-col w-full h-full items-center justify-center gap-2 z-30'>
+                                        <div className='flex flex-row w-full h-full items-center justify-center gap-2 z-30'>
                                             <Card carta={jogo.cartaRecebida.carta} draggable={false}/>
-                                            <button className='w-fit pl-9 pr-9 pt-1 pb-1 bg-[#006600] rounded-2xl cursor-pointer'
+                                            <button className='w-fit aspect-square pl-7.5 pr-7.5 pt-1 pb-1 bg-[#006600] rounded-2xl cursor-pointer text-2xl'
                                                 disabled={sala.ocupado}
                                                 onClick={() => sala.confirmar()}>
                                                 OK
