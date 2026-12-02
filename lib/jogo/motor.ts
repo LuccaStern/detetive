@@ -41,7 +41,8 @@ function exigirVez(p: Partida, quem: string) {
 
 /**
  * Sorteia o crime (1 local + 1 arma + 1 pessoa), embaralha o resto e distribui igualmente.
- * O que sobra da divisão (excedentes) é público. Também sorteia quem começa.
+ * O que sobra da divisão (excedentes) é público e de todos: qualquer jogador pode mostrá-las ao responder.
+ * Também sorteia quem começa.
  */
 export function criarPartida(
   jogadores: { id: string; apelido: string }[],
@@ -118,6 +119,16 @@ function resolverPalpite(e: PalpiteEntrada | undefined): Palpite {
 }
 
 /**
+ * As cartas que `jogador` pode mostrar a este palpite: as da própria mão E as excedentes do palpite.
+ * As excedentes são de todos (o servidor as envia a todos os jogadores), então qualquer um pode mostrá-las.
+ * Primeiro vêm as da mão, depois as excedentes.
+ */
+function cartasQueOJogadorPodeMostrar(p: Partida, jogador: string, palpite: Palpite): Carta[] {
+  const nomesDoPalpite = new Set(cartasDoPalpite(palpite).map((c) => c.name));
+  return [...p.maos[jogador], ...p.excedentes].filter((c) => nomesDoPalpite.has(c.name));
+}
+
+/**
  * O jogador da vez pergunta a UM outro jogador (passos "monta palpite → escolhe alguém" do fluxograma).
  * `entrada` só é usada na primeira pergunta do turno; nas seguintes o palpite já está fixado.
  */
@@ -152,10 +163,10 @@ export function perguntar(
 
   const eu = nome(p, quem);
   const ele = nome(p, alvo);
-  const nomesDoPalpite = new Set(cartasDoPalpite(palpite).map((c) => c.name));
-  const opcoes = p.maos[alvo].filter((c) => nomesDoPalpite.has(c.name)).map((c) => c.name);
+  const opcoes = cartasQueOJogadorPodeMostrar(p, alvo, palpite).map((c) => c.name);
 
   // "O jogador escolhido tem alguma das três cartas? (verificação automática)" → NÃO
+  // (nem na mão, nem entre as excedentes, que são de todos)
   if (opcoes.length === 0) {
     consultados.push(alvo);
     p.turno = { etapa: "perguntando", palpite, consultados };
@@ -220,8 +231,8 @@ function mostrarCarta(
   consultados: string[],
   nomeDaCarta: string,
 ): Resultado {
-  const carta = p.maos[alvo].find((c) => c.name === nomeDaCarta);
-  if (!carta) throw new ErroApp("carta-invalida", "Carta inexistente na mão do jogador.");
+  const carta = [...p.maos[alvo], ...p.excedentes].find((c) => c.name === nomeDaCarta);
+  if (!carta) throw new ErroApp("carta-invalida", "Essa carta não está na mão do jogador nem entre as excedentes.");
   p.turno = { etapa: "confirmando", palpite, consultados: [...consultados, alvo], alvo, carta };
   return {
     partida: p,
