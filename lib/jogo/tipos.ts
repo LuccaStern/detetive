@@ -24,13 +24,15 @@ export type JogadorPartida = {
  * Máquina de estados de UM turno. Só existe uma etapa por vez, e cada ação
  * do jogo só é aceita em uma etapa específica (isso é o que impede jogadas fora de hora).
  *
- *   palpite ──perguntar──▶ perguntando ──perguntar──▶ respondendo ──responder──▶ confirmando ──confirmar──▶ (próxima vez)
- *                              │  ▲                        │ (alvo sem cartas: resposta automática,
- *                              │  └────────────────────────┘  volta para "perguntando")
- *                              └─ todos consultados e ninguém tem ──▶ acusar | cancelar
+ *   palpite ──montar──▶ palpite + `proposto` ──perguntar──▶ perguntando ──perguntar──▶ respondendo ──responder──▶ confirmando ──confirmar──▶ (próxima vez)
+ *      │  (o palpite fica PÚBLICO)                              │  ▲                        │ (alvo sem cartas: resposta automática,
+ *      └─ perguntar sem montar antes também anuncia ───────────▶│  └────────────────────────┘  volta para "perguntando")
+ *                                                               └─ todos consultados e ninguém tem ──▶ acusar | cancelar
  */
 export type Turno =
-  | { etapa: "palpite" } // a vez começou: o jogador ainda vai montar o palpite
+  // A vez começou e o jogador monta o palpite. Quando ele o anuncia (ação "montar"), o palpite
+  // fica guardado em `proposto` e TODOS os jogadores passam a vê-lo, mesmo sem ninguém ter sido perguntado ainda.
+  | { etapa: "palpite"; proposto?: Palpite }
   | { etapa: "perguntando"; palpite: Palpite; consultados: string[] }
   | { etapa: "respondendo"; palpite: Palpite; consultados: string[]; alvo: string; opcoes: string[] }
   | { etapa: "confirmando"; palpite: Palpite; consultados: string[]; alvo: string; carta: Carta }
@@ -49,7 +51,7 @@ export type Partida = {
 };
 
 /** Tipos de evento que o servidor publica para os clientes. */
-export type TipoEvento = "status" | "sua-vez" | "pergunta" | "resposta" | "fim";
+export type TipoEvento = "status" | "sua-vez" | "palpite" | "pergunta" | "resposta" | "fim";
 
 /** `para` ausente = todos os jogadores; `para` = id do único destinatário. */
 export type EventoNovo = { tipo: TipoEvento; para?: string; dados: Record<string, unknown> };

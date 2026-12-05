@@ -55,6 +55,9 @@ function lerToken(req: Request): string {
 
 function lerAcao(corpo: Record<string, unknown>): Acao {
   switch (corpo.tipo) {
+    case "montar":
+      // O conteúdo (nomes e tipos das cartas) é validado pelo motor, em resolverPalpite().
+      return { tipo: "montar", palpite: corpo.palpite as PalpiteEntrada };
     case "perguntar":
       if (typeof corpo.alvo !== "string") throw new ErroApp("requisicao-invalida", "Informe o jogador (alvo).");
       return { tipo: "perguntar", alvo: corpo.alvo, palpite: corpo.palpite as PalpiteEntrada | undefined };

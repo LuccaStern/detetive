@@ -47,7 +47,7 @@ const PADRAO: OpcoesFluxo = {
 /**
  * Gera, em texto SSE, tudo o que um jogador deve receber:
  *  1. na conexão: `retry:` + os eventos que ele perdeu + o `estado` completo;
- *  2. depois, a cada mudança da sala: eventos novos (status, sua-vez, pergunta, resposta, fim) + `estado`.
+ *  2. depois, a cada mudança da sala: eventos novos (status, sua-vez, palpite, pergunta, resposta, fim) + `estado`.
  * Erros antes da primeira mensagem (token inválido, sala inexistente) são LANÇADOS, para a rota
  * poder responder 401/404 de verdade; depois disso viram um evento `erro` e o fluxo termina.
  */

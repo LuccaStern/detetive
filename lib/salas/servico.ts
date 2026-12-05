@@ -7,6 +7,7 @@ import {
   cancelar,
   confirmar,
   criarPartida,
+  montar,
   perguntar,
   responder,
   sairDaPartida,
@@ -210,6 +211,9 @@ export class ServicoSalas {
       const p = sala.partida;
       let r: Resultado;
       switch (acao.tipo) {
+        case "montar":
+          r = montar(p, eu.id, acao.palpite);
+          break;
         case "perguntar":
           r = perguntar(p, eu.id, acao.palpite, acao.alvo);
           break;

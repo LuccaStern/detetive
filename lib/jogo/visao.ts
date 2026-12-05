@@ -1,8 +1,9 @@
 // A "visão" é o que UM jogador pode saber sobre a partida.
 // Regra de ouro: o servidor nunca manda a mão dos outros nem o crime (até o fim).
+// O palpite, ao contrário, é PÚBLICO: quem o monta o anuncia a todos.
 // Toda informação sigilosa passa por aqui, então é aqui que os testes de sigilo olham.
 
-import { todosConsultados } from "./motor";
+import { palpiteAnunciado, todosConsultados } from "./motor";
 import type { Carta, Crime, Partida, Turno } from "./tipos";
 
 export type VisaoPartida = {
@@ -19,7 +20,7 @@ export type VisaoPartida = {
   }[];
   minhasCartas: Carta[];
   excedentes: Carta[];
-  /** [local, arma, pessoa]. Só quem perguntou e (na etapa "respondendo") o jogador perguntado enxergam. */
+  /** [local, arma, pessoa]. PÚBLICO: todos veem o palpite assim que ele é montado, até o fim do turno. */
   palpite: Carta[] | null;
   /** Quem está sendo perguntado agora (informação pública: o status da sala já diz isso). */
   alvo: string | null;
@@ -40,10 +41,8 @@ export function visaoDaPartida(p: Partida, euId: string): VisaoPartida {
     ? t.consultados
     : [];
 
-  const palpiteDoTurno =
-    t.etapa === "perguntando" || t.etapa === "respondendo" || t.etapa === "confirmando"
-      ? [t.palpite.local, t.palpite.arma, t.palpite.pessoa]
-      : null;
+  const anunciado = palpiteAnunciado(t);
+  const palpiteDoTurno = anunciado ? [anunciado.local, anunciado.arma, anunciado.pessoa] : null;
 
   const souAlvoAgora = t.etapa === "respondendo" && t.alvo === euId;
 
@@ -61,7 +60,7 @@ export function visaoDaPartida(p: Partida, euId: string): VisaoPartida {
     })),
     minhasCartas: p.maos[euId] ?? [],
     excedentes: p.excedentes,
-    palpite: souQuemPergunta || souAlvoAgora ? palpiteDoTurno : null,
+    palpite: palpiteDoTurno, // público: igual para todos os jogadores
     alvo: t.etapa === "respondendo" || t.etapa === "confirmando" ? t.alvo : null,
     podeDecidir: souQuemPergunta && t.etapa === "perguntando" && todosConsultados(p, t.consultados),
     pergunta:

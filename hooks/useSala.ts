@@ -2,7 +2,7 @@
 
 // Hook que liga a tela ao servidor:
 //  - guarda a "sessão" (código da sala + token) na aba;
-//  - mantém um EventSource aberto: o servidor EMPURRA o estado e os eventos (status, sua-vez, pergunta...);
+//  - mantém um EventSource aberto: o servidor EMPURRA o estado e os eventos (status, sua-vez, palpite, pergunta...);
 //  - expõe funções para as jogadas (cada uma é um POST).
 
 import React from 'react'
@@ -157,6 +157,8 @@ export function useSala() {
         limparErro: () => setErro(null),
         criarSala, entrar, sair,
         iniciar: () => enviar('iniciar', {}),
+        // anuncia o palpite a todos assim que as três cartas estão escolhidas (ainda sem perguntar a ninguém)
+        montarPalpite: (palpite: PalpiteEntrada) => enviar('acao', { tipo: 'montar', palpite }),
         perguntar: (alvo: string, palpite?: PalpiteEntrada) => enviar('acao', { tipo: 'perguntar', alvo, palpite }),
         responder: (carta: string) => enviar('acao', { tipo: 'responder', carta }),
         confirmar: () => enviar('acao', { tipo: 'confirmar' }),

@@ -30,9 +30,9 @@ export default function Home() {
 
     const [tags, setTags] = React.useState([] as string[])
 
-    // O palpite é montado na tela (arrastando cartas); só é enviado quando o jogador escolhe a quem perguntar.
+    // O palpite é montado na tela (arrastando cartas). Assim que as três cartas estão nos espaços, ele é
+    // enviado ao servidor (sala.montarPalpite), que o mostra a TODOS os jogadores antes de perguntar a alguém.
     const [palpite, setPalpite] = React.useState<PalpiteType>(palpiteVazio)
-    const [palpiteCompleto, setPalpiteCompleto] = React.useState(false)
 
     const [popUpMao, setPopUpMao] = React.useState({show: false, add: true, monteAtual: ''} as {show: boolean, add: boolean | null, monteAtual: string})
 
@@ -96,28 +96,25 @@ export default function Home() {
         if (carta.type !== tipoEsperado) return
 
         // Adiciona uma cópia ao palpite
-        setPalpite(prev =>
-            prev.map((item, i) =>
-                i === index
-                    ? { ...item, card: { ...carta } }
-                    : item
-            )
+        const novoPalpite = palpite.map((item, i) =>
+            i === index
+                ? { ...item, card: { ...carta } }
+                : item
         )
+        setPalpite(novoPalpite)
+
+        // Palpite completo: o servidor o anuncia a todos os jogadores. Se o envio falhar, o erro aparece
+        // na tela e basta soltar uma carta de novo para tentar outra vez.
+        const [local, arma, pessoa] = novoPalpite
+        if (local.card && arma.card && pessoa.card) {
+            sala.montarPalpite({ local: local.card.name, arma: arma.card.name, pessoa: pessoa.card.name })
+        }
     }
 
-    React.useEffect(() => {
-        let palpiteCompleto = true
-        palpite.map((p) => {if (!p.card) palpiteCompleto = false})
-        setPalpiteCompleto(palpiteCompleto)
-    }, [palpite])
-
-    // Pergunta ao jogador escolhido. O palpite só é enviado na primeira pergunta do turno;
-    // nas seguintes (ou depois de um F5) o servidor já o conhece e usa o que guardou.
+    // Pergunta ao jogador escolhido. O palpite já foi anunciado (montarPalpite): o servidor o conhece
+    // e usa o que guardou, então aqui só vai o alvo.
     function perguntarPara(idDoJogador: string) {
-        const [local, arma, pessoa] = palpite
-        sala.perguntar(idDoJogador, local.card && arma.card && pessoa.card
-            ? { local: local.card.name, arma: arma.card.name, pessoa: pessoa.card.name }
-            : undefined)
+        sala.perguntar(idDoJogador)
     }
 
     if (!sala.pronto) return null
@@ -126,9 +123,9 @@ export default function Home() {
     if (!jogo) return <Lobby sala={sala} setBaralhoPessoal={setBaralhoPessoal} />
 
     const outrosJogadores = jogo.jogadores.filter(j => !j.euMesmo)
-    // Depois que a pergunta foi feita, o palpite está no servidor: não depende do que está na tela
-    // (que se perde se a página for recarregada).
-    const palpitePronto = palpiteCompleto || jogo.palpiteFeito
+    // O palpite está pronto quando o servidor o anunciou (jogo.palpite): aí todos o veem e eu escolho a quem
+    // perguntar. Como vem do servidor, não depende do que está na tela (que se perde se a página recarregar).
+    const palpitePronto = jogo.palpite !== null
 
     return (
         <div className="flex flex-col w-screen h-screen">
@@ -146,17 +143,36 @@ export default function Home() {
                 style={{filter: popUpMao.show ? 'blur(5px)' : 'none'}} >
 
                 <div className='flex flex-row w-full justify-between items-start h-36'>
-                    <img src="/logo.png" className='max-w-92 w-0 md:w-full min-w-0' alt="Logo do Detetive" />
-                    <div className='flex flex-col items-end justify-center'>
-                        { jogo.reveladas.length > 0 &&
-                            <div className='flex flex-row justify-evenly w-full md:max-w-fit p-2 gap-2 bg-[#005500] rounded-bl-2xl rounded-br-2xl md:rounded-br-none'>
-                                { jogo.reveladas.map((carta, index) => (
-                                    <Card key={index} carta={carta} draggable={false}
-                                        opcaoResposta={opcoesResposta.includes(index)}
-                                        aoEscolher={() => sala.responder(carta.name)}/>
-                                ))}
+                    {/* <img src="/logo.png" className='max-w-92 w-0 md:w-full min-w-0' alt="Logo do Detetive" /> */}
+                    <div className='flex flex-col w-full justify-start items-end'>
+                        <div className='flex flex-row items-start justify-between w-full'>
+                            <div className='flex flex-row justify-evenly w-full md:max-w-fit p-2 gap-2 bg-[#005500] rounded-br-2xl'>
+                                {/* O palpite é público: assim que é montado, todos os jogadores veem as três cartas */}
+                                { jogo.palpite ? (
+                                    <>
+                                    { jogo.palpite.map(({type, card}, index) => (
+                                        <Card key={index} draggable={false} carta={card}/>
+                                    ))}
+                                    </>
+                                ) : (
+                                    <>
+                                    { ["Palpite", "Da", "Vez"].map((phText, index) => (
+                                        <Card key={index} draggable={false} placeholderText={phText}/>
+                                    ))}
+                                    </>
+                                )}
                             </div>
-                        }
+                            { jogo.reveladas.length > 0 &&
+                                <div className='flex flex-row justify-evenly w-full md:max-w-fit p-2 gap-2 bg-[#005500] rounded-bl-2xl'>
+                                    { jogo.reveladas.map((carta, index) => (
+                                        <Card key={index} carta={carta} draggable={false}
+                                            opcaoResposta={opcoesResposta.includes(index)}
+                                            aoEscolher={() => sala.responder(carta.name)}/>
+                                    ))}
+                                </div>
+                            }
+                        </div>
+                    
                         <button className='material-symbols-outlined
                             w-fit aspect-square rounded-bl-full
                             cursor-pointer bg-[#cc2222] text-white
@@ -275,17 +291,7 @@ export default function Home() {
                                     </>
                                 )}
                                 </>
-                            ) :(
-                                <>
-                                { jogo.pergunta && (
-                                    <>
-                                    { jogo.pergunta.palpite.map(({type, card}, index) => (
-                                        <Card key={index} draggable={false} carta={card} placeholderText={type}/>
-                                    ))}
-                                    </>
-                                )}
-                                </>
-                            )}
+                            ) : null}
                         </div>
 
                         { jogo.euEliminado && !jogo.fim && (

@@ -13,6 +13,7 @@ import type {
   Palpite,
   PalpiteEntrada,
   Partida,
+  Turno,
 } from "./tipos";
 
 export type Resultado = { partida: Partida; eventos: EventoNovo[] };
@@ -22,6 +23,30 @@ export type Resultado = { partida: Partida; eventos: EventoNovo[] };
 const status = (texto: string): EventoNovo => ({ tipo: "status", dados: { texto } });
 const cartasDoPalpite = (p: Palpite): Carta[] => [p.local, p.arma, p.pessoa];
 const nome = (p: Partida, id: string) => p.jogadores.find((j) => j.id === id)?.apelido ?? "?";
+
+/** "A, B e C": usado nos textos de status. */
+const juntar = (nomes: string[]) =>
+  nomes.length <= 1 ? nomes.join("") : `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`;
+
+const mesmoPalpite = (a: Palpite, b: Palpite) =>
+  a.local.name === b.local.name && a.arma.name === b.arma.name && a.pessoa.name === b.pessoa.name;
+
+/**
+ * O palpite já anunciado neste turno, ou `null` se o jogador da vez ainda não o montou.
+ * Ele existe desde a ação "montar" (etapa "palpite" com `proposto`) até o fim do turno.
+ */
+export function palpiteAnunciado(t: Turno): Palpite | null {
+  switch (t.etapa) {
+    case "palpite":
+      return t.proposto ?? null;
+    case "perguntando":
+    case "respondendo":
+    case "confirmando":
+      return t.palpite;
+    case "fim":
+      return null;
+  }
+}
 
 /** Já perguntei a todos os outros jogadores? (então só resta acusar ou cancelar) */
 export function todosConsultados(p: Partida, consultados: string[]): boolean {
@@ -129,8 +154,54 @@ function cartasQueOJogadorPodeMostrar(p: Partida, jogador: string, palpite: Palp
 }
 
 /**
+ * Anuncia o palpite do turno: a partir daqui ele é PÚBLICO (todos os jogadores o veem) e não muda mais.
+ *  - ainda não anunciado → valida, guarda em `proposto` e avisa todos (evento "palpite" + status);
+ *  - já anunciado e igual → não faz nada (repetir a requisição é inofensivo);
+ *  - já anunciado e diferente → recusa: o que todos já viram é o que vale.
+ * Altera `p` (que já é uma cópia).
+ */
+function anunciar(
+  p: Partida,
+  quem: string,
+  entrada: PalpiteEntrada | undefined,
+): { palpite: Palpite; eventos: EventoNovo[] } {
+  const novo = resolverPalpite(entrada);
+  const atual = palpiteAnunciado(p.turno);
+  if (atual) {
+    if (!mesmoPalpite(atual, novo)) {
+      throw new ErroApp("etapa-invalida", "O palpite deste turno já foi anunciado e não pode mudar.");
+    }
+    return { palpite: atual, eventos: [] };
+  }
+
+  p.turno = { etapa: "palpite", proposto: novo };
+  const cartas = cartasDoPalpite(novo);
+  const eu = nome(p, quem);
+  return {
+    palpite: novo,
+    eventos: [
+      // sem `para`: vai para TODOS os jogadores (inclusive quem montou)
+      { tipo: "palpite", dados: { jogadorOrigem: quem, palpite: cartas } },
+      status(`${eu} montou o palpite: ${juntar(cartas.map((c) => c.name))}. ${eu} escolhe a quem perguntar.`),
+    ],
+  };
+}
+
+/**
+ * O jogador da vez monta o palpite (local + arma + pessoa) e o anuncia: todos passam a vê-lo,
+ * antes mesmo de alguém ser perguntado. Vale para o resto do turno.
+ */
+export function montar(partida: Partida, quem: string, entrada: PalpiteEntrada | undefined): Resultado {
+  const p = structuredClone(partida);
+  exigirVez(p, quem);
+  const { eventos } = anunciar(p, quem, entrada);
+  return { partida: p, eventos };
+}
+
+/**
  * O jogador da vez pergunta a UM outro jogador (passos "monta palpite → escolhe alguém" do fluxograma).
- * `entrada` só é usada na primeira pergunta do turno; nas seguintes o palpite já está fixado.
+ * O palpite é o que foi anunciado (ação "montar" ou uma pergunta anterior do turno). Só se ainda não foi
+ * anunciado é que `entrada` é usada, e então esta pergunta também o anuncia a todos.
  */
 export function perguntar(
   partida: Partida,
@@ -143,8 +214,15 @@ export function perguntar(
 
   let palpite: Palpite;
   let consultados: string[];
+  let anuncio: EventoNovo[] = []; // eventos do anúncio, se esta pergunta for quem anuncia o palpite
   if (p.turno.etapa === "palpite") {
-    palpite = resolverPalpite(entrada);
+    if (p.turno.proposto) {
+      palpite = p.turno.proposto; // já anunciado por "montar": vale ele; `entrada` é ignorada
+    } else {
+      const anunciado = anunciar(p, quem, entrada); // ainda não: a pergunta também anuncia
+      palpite = anunciado.palpite;
+      anuncio = anunciado.eventos;
+    }
     consultados = [];
   } else if (p.turno.etapa === "perguntando") {
     palpite = p.turno.palpite;
@@ -176,6 +254,7 @@ export function perguntar(
     return {
       partida: p,
       eventos: [
+        ...anuncio,
         { tipo: "resposta", para: quem, dados: { jogadorAlvo: alvo, carta: null } },
         status(texto),
       ],
@@ -184,7 +263,8 @@ export function perguntar(
 
   // Quem saiu da partida não pode escolher: o servidor mostra a primeira carta por ele.
   if (jogadorAlvo.saiu) {
-    return mostrarCarta(p, alvo, palpite, consultados, opcoes[0]);
+    const r = mostrarCarta(p, alvo, palpite, consultados, opcoes[0]);
+    return { partida: r.partida, eventos: [...anuncio, ...r.eventos] };
   }
 
   // → SIM: a pergunta vai SÓ para o jogador perguntado, que precisa escolher uma carta.
@@ -192,6 +272,7 @@ export function perguntar(
   return {
     partida: p,
     eventos: [
+      ...anuncio,
       status(`${eu} perguntou a ${ele}. ${ele} está escolhendo uma carta para mostrar.`),
       {
         tipo: "pergunta",

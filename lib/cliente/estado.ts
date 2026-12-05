@@ -26,6 +26,13 @@ export type EstadoDoJogo = {
   jogadores: JogadorNaMesa[];
   /** Cartas que eu conheço: minha mão + as excedentes (o que antes vinha de /api/partida). */
   reveladas: CardType[];
+  /**
+   * O palpite deste turno (Local, Arma, Pessoa). É PÚBLICO: todos os jogadores o veem assim que
+   * quem está na vez o monta, mesmo antes de perguntar a alguém. `null` = ainda não montado.
+   */
+  palpite: PalpiteType | null;
+  /** De quem é o palpite (quem está na vez); `null` enquanto não há palpite. */
+  autorDoPalpite: JogadorNaMesa | null;
   /** Já fiz a pergunta deste turno? */
   palpiteFeito: boolean;
   /** true = alguém mostrou uma carta; false = o último consultado não tinha; null = sem resposta ainda. */
@@ -60,12 +67,18 @@ export function derivarEstado(visao: VisaoSala | null): EstadoDoJogo | null {
       }
     : null;
 
+  const palpite: PalpiteType | null = p.palpite
+    ? (p.palpite.map((c, i) => ({ type: TIPOS_DO_PALPITE[i], card: paraCard(c, "palpite") })) as PalpiteType)
+    : null;
+
   return {
     etapa,
     minhaVez: p.minhaVez,
     euEliminado: buscar(visao.euId)?.eliminado ?? false,
     jogadores,
     reveladas: ordernarCartas([...p.minhasCartas, ...p.excedentes].map((c) => paraCard(c, "reveladas"))),
+    palpite,
+    autorDoPalpite: palpite ? buscar(p.vez) : null,
     palpiteFeito: etapa === "perguntando" || etapa === "respondendo" || etapa === "confirmando",
     // No servidor, "perguntando" só existe depois de uma resposta automática "não tenho".
     respostaDoPalpite: etapa === "confirmando" ? true : etapa === "perguntando" ? false : null,

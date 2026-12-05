@@ -58,6 +58,7 @@ export type VisaoSala = {
 };
 
 export type Acao =
+  | { tipo: "montar"; palpite: PalpiteEntrada } // anuncia o palpite a todos (ainda sem perguntar a ninguém)
   | { tipo: "perguntar"; palpite?: PalpiteEntrada; alvo: string }
   | { tipo: "responder"; carta: string }
   | { tipo: "confirmar" }
